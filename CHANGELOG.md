@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.15] - 2026-12-03
+
+### Changed
+- Pinned the `dspy` dependency to `>=3.5,<3.6` so fresh installs get DSPy 3.5, where `dspy.RLM` is a stable module.
+- Updated the DSPy RLM adapter to the 3.5 constructor: `max_iters` replaces the removed `max_iterations` argument. `sub_lm` and `dspy.LM(...)` construction are unchanged and work without a LiteLLM install, because DSPy 3.5 uses the built-in lm15 engine by default.
+- Raised the recorded latest-known and minimum-recommended DSPy versions in the version checker to 3.5.0, matching the pin.
+
+### Added
+- Optional DSPy RLM History passthrough: if `context["history"]` is a `dspy.History`, a JSON string, or a dict, it is passed into the RLM call. The returned history is serialized as `history_json` in episode metadata so a later run can reload it. History replays conversation evidence only; it does not restore live interpreter variables.
+
+### Notes
+- This is the first intended PyPI release since 0.1.13. It also includes the 0.1.14 GitHub Actions dependency bumps (`actions/checkout` 4 to 6, `actions/cache` 4 to 5, `astral-sh/setup-uv` 4 to 7, and `actions/upload-artifact` 4 to 7), which were tagged on GitHub but not published to PyPI.
+- LiteLLM is optional in DSPy 3.5. Install `dspy[litellm]` only if you need the compatibility engine for a provider the native lm15 engine does not support.
+
 ## [0.1.14] - 2026-09-05
 
 ### Changed
@@ -157,3 +171,5 @@ Initial public release of **RLM Code**.
 [0.1.9]: https://github.com/SuperagenticAI/rlm-code/releases/tag/v0.1.9
 [0.1.8]: https://github.com/SuperagenticAI/rlm-code/releases/tag/v0.1.8
 [0.1.7]: https://github.com/SuperagenticAI/rlm-code/releases/tag/v0.1.7
+[0.1.15]: https://github.com/SuperagenticAI/rlm-code/releases/tag/v0.1.15
+[0.1.14]: https://github.com/SuperagenticAI/rlm-code/releases/tag/v0.1.14
