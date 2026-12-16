@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.15] - 2026-12-03
+## [0.1.15] - 2026-12-16
 
 ### Changed
 - Pinned the `dspy` dependency to `>=3.5,<3.6` so fresh installs get DSPy 3.5, where `dspy.RLM` is a stable module.
@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Optional DSPy RLM History passthrough: if `context["history"]` is a `dspy.History`, a JSON string, or a dict, it is passed into the RLM call. The returned history is serialized as `history_json` in episode metadata so a later run can reload it. History replays conversation evidence only; it does not restore live interpreter variables.
+
+### Fixed
+- Agent kernel interrupts that arrive while the Python worker is still starting up (slow process spawn, for example on a loaded machine) are no longer dropped. The interrupt is remembered and delivered once the cell starts, so an interrupt reliably stops runaway code without discarding the worker.
+
+### Dependencies
+- Refreshed `uv.lock` to the latest versions allowed by the declared dependencies, including `mcp` 2.3.0, `rich` 15.0.0, `click` 8.5.1, `httpx` 0.29.0 and `pydantic` 2.14.4. DSPy stays locked at 3.5.0, the latest DSPy release. The full test suite passes with the refreshed lock on Python 3.11, 3.12 and 3.13.
 
 ### Notes
 - This is the first intended PyPI release since 0.1.13. It also includes the 0.1.14 GitHub Actions dependency bumps (`actions/checkout` 4 to 6, `actions/cache` 4 to 5, `astral-sh/setup-uv` 4 to 7, and `actions/upload-artifact` 4 to 7), which were tagged on GitHub but not published to PyPI.

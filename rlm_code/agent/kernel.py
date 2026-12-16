@@ -488,6 +488,7 @@ class PersistentPythonKernel:
         self._connection: Connection | None = None
         self._request_lock = threading.RLock()
         self._execute_pending = threading.Event()
+        self._execute_active = threading.Event()
         self._executing = threading.Event()
         self._interrupt_requested = threading.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -547,6 +548,13 @@ class PersistentPythonKernel:
 
     async def execute(self, code: str, *, timeout: float | None = None) -> KernelResult:
         """Execute one cell, interrupting the worker on timeout or task cancellation."""
+        self._execute_active.set()
+        try:
+            return await self._execute(code, timeout=timeout)
+        finally:
+            self._execute_active.clear()
+
+    async def _execute(self, code: str, *, timeout: float | None = None) -> KernelResult:
         await self.start()
         self._execute_pending.set()
         future = asyncio.get_running_loop().run_in_executor(
@@ -584,9 +592,13 @@ class PersistentPythonKernel:
         """Send an interrupt to the active worker without discarding its state."""
         process = self._process
         if process is None or not process.is_alive():
+            # The worker may still be starting (spawn) for an execute() call.
+            # Remember the interrupt so it is delivered once the cell starts.
+            if self._execute_active.is_set():
+                self._interrupt_requested.set()
             return
         if not self._executing.is_set():
-            if self._execute_pending.is_set():
+            if self._execute_pending.is_set() or self._execute_active.is_set():
                 self._interrupt_requested.set()
             return
         self._signal_interrupt(process)
