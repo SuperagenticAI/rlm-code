@@ -25,6 +25,12 @@ RLM Code implements the [Recursive Language Models](https://arxiv.org/abs/2512.2
 
 RLM Code wraps this algorithm in an interactive terminal UI with built-in benchmarks, trajectory replay, and observability.
 
+## Release v0.1.15
+
+DSPy 3.5 compatibility release: pin `dspy` to `>=3.5,<3.6`, and update the DSPy RLM adapter to the 3.5 `max_iters` constructor. Optional RLM History save and reload is available through `context["history"]` and `history_json` in episode metadata.
+
+This is the first intended PyPI release since 0.1.13. It also includes the 0.1.14 GitHub Actions dependency bumps, which were tagged on GitHub but not published to PyPI.
+
 ## Release v0.1.14
 
 Hygiene release: GitHub Actions dependency bumps so CI, pre-commit, docs deploy, and release workflows stay current.

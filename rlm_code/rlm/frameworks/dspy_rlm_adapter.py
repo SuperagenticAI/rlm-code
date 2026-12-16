@@ -25,7 +25,7 @@ class DSPyRLMFrameworkAdapter:
         except Exception:
             return (
                 False,
-                "dspy not installed. Install with: pip install dspy",
+                "dspy not installed. Install with: pip install 'dspy>=3.5,<3.6'",
             )
 
         try:
@@ -75,30 +75,50 @@ class DSPyRLMFrameworkAdapter:
             llm_connector=llm_connector,
         )
 
+        # DSPy 3.5 renamed this constructor argument from max_iterations to max_iters.
         rlm = dspy.RLM(
             "context, query -> answer",
-            max_iterations=max(2, int(max_steps)),
+            max_iters=max(2, int(max_steps)),
             sub_lm=lm,
         )
 
         # The runner only passes lightweight metadata today; preserve it as context.
-        context_payload: Any = context if context is not None else {"workdir": workdir}
+        # A context["history"] value is RLM conversation History, not task context.
+        context_payload, history = self._prepare_context(context, workdir)
+        call_kwargs: dict[str, Any] = {"context": context_payload, "query": task}
+        if history is not None:
+            call_kwargs["history"] = history
         with dspy.context(lm=lm):
-            prediction = rlm(context=context_payload, query=task)
+            prediction = rlm(**call_kwargs)
 
         answer = self._extract_answer(prediction)
         reward = 0.35 if answer else -0.1
+        history_json = self._serialize_history(getattr(prediction, "history", None))
+        observation: dict[str, Any] = {
+            "answer": answer,
+            "raw_prediction_type": type(prediction).__name__,
+        }
+        if history_json is not None:
+            observation["history_json"] = history_json
         steps = [
             FrameworkStepRecord(
                 action="dspy_rlm_answer",
-                observation={
-                    "answer": answer,
-                    "raw_prediction_type": type(prediction).__name__,
-                },
+                observation=observation,
                 reward=reward,
                 done=bool(answer),
             )
         ]
+
+        metadata: dict[str, Any] = {
+            "framework": self.framework_id,
+            "adapter_mode": self.adapter_mode,
+            "reference_impl": self.reference_impl,
+            "model_provider": provider or None,
+            "model_name": model_name or None,
+            "timeout_seconds": exec_timeout,
+        }
+        if history_json is not None:
+            metadata["history_json"] = history_json
 
         return FrameworkEpisodeResult(
             completed=bool(answer),
@@ -106,14 +126,7 @@ class DSPyRLMFrameworkAdapter:
             steps=steps,
             total_reward=reward,
             usage_summary=self._usage_summary(llm_connector),
-            metadata={
-                "framework": self.framework_id,
-                "adapter_mode": self.adapter_mode,
-                "reference_impl": self.reference_impl,
-                "model_provider": provider or None,
-                "model_name": model_name or None,
-                "timeout_seconds": exec_timeout,
-            },
+            metadata=metadata,
         )
 
     def _resolve_lm(
@@ -157,6 +170,51 @@ class DSPyRLMFrameworkAdapter:
         }
         normalized_provider = aliases.get(provider, provider)
         return f"{normalized_provider}/{model_name}"
+
+    @staticmethod
+    def _prepare_context(context: dict[str, Any] | None, workdir: str) -> tuple[Any, Any]:
+        if context is None:
+            return {"workdir": workdir}, None
+        if not isinstance(context, dict):
+            return context, None
+        payload = dict(context)
+        raw_history = payload.pop("history", None)
+        if raw_history is None:
+            return payload, None
+        return payload, DSPyRLMFrameworkAdapter._coerce_history(raw_history)
+
+    @staticmethod
+    def _coerce_history(raw: Any) -> Any:
+        if raw is None:
+            return None
+        if not isinstance(raw, (str, dict)):
+            return raw
+        try:
+            import dspy
+        except Exception as exc:
+            raise RuntimeError("dspy is required to load RLM History from context.") from exc
+        history_cls = getattr(dspy, "History", None)
+        if history_cls is None:
+            raise RuntimeError(
+                "Installed dspy version does not expose dspy.History. Upgrade DSPy to 3.5 or later."
+            )
+        try:
+            if isinstance(raw, str):
+                return history_cls.model_validate_json(raw)
+            return history_cls.model_validate(raw)
+        except Exception as exc:
+            raise RuntimeError(f"Failed to load dspy.History from context: {exc}") from exc
+
+    @staticmethod
+    def _serialize_history(history: Any) -> str | None:
+        dump = getattr(history, "model_dump_json", None)
+        if not callable(dump):
+            return None
+        try:
+            value = dump()
+        except Exception:
+            return None
+        return value if isinstance(value, str) else None
 
     @staticmethod
     def _extract_answer(prediction: Any) -> str:

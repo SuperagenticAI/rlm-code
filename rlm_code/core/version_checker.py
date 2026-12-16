@@ -7,8 +7,8 @@ from rich.console import Console
 from rich.panel import Panel
 
 # Minimum recommended DSPy version
-MIN_RECOMMENDED_VERSION = "2.5.0"
-LATEST_KNOWN_VERSION = "3.0.4"
+MIN_RECOMMENDED_VERSION = "3.5.0"
+LATEST_KNOWN_VERSION = "3.5.0"
 
 
 def get_dspy_version() -> str | None:
